@@ -95,6 +95,8 @@ const TIERS = [
 const P = {BRW:"#6b4a35","DRK-BRW":"#4a3226",NVY:"#1f2f4f","DRK-NVY":"#17213a",BLK:"#1c1c1c",GRY:"#7d8087","LGT-GRY":"#b9bcc1","DRK-GRY":"#4a4c50",BGE:"#cdb89a",CML:"#b08d5b",OLV:"#6b6b3f",GRN:"#3f6b4f",WHT:"#f7f7f5","OFF-WHT":"#ece6d8","DEP-IDG":"#2e3d5e","PAL-IDG":"#8fa6c4"};
 // 季節 → 体感温度の範囲(季節の文字列 or [下限,上限])
 const SUMMER = 24; // 体感がこれ以上の日はネクタイなし
+// 色コードから色の系統を取り出す(例: "LGT-GRY/NVY-CHK" → ["GRY","NVY"]、"DRK-BRW" → ["BRW"])
+const colorsOf = (code) => code.replace(/-(CHK|STR|GEO)$/, "").split("/").map(c => c.replace(/^(DRK|LGT|DEP|PAL|OFF)-/, ""));
 const SEASON = {"春":[14,24],"夏":[24,99],"秋":[10,22],"冬":[-99,12]};
 function rg(x) {
   const v = x[2]; if (typeof v !== "string") return v;
@@ -229,8 +231,20 @@ function compose(k, feel, rain, wind) {
   if (!pool.length) pool = SHOES.filter(x => sOk(x, false));
   const sh = pick(pool);
   const low = /^(スニーカー|スリッポン)/.test(sh[0]) && r() < 0.4; // ショートソックスは見えない前提
-  const so = low ? null : pick(SOCKS[sh[6]]);
-  out.push(low ? ["ショートソックス", null, "socks"] : [d("ハイソックス", so), so, "socks"], [d(sh[0], sh[1]), sh[1], "shoes"]);
+  // ネクタイ着用時のソックス: 基本はパンツかシューズの色に合わせる。例外の「はずし」としてネクタイと色を合わせる(約3割)
+  const tieE = out.find(x => x[2] === "tie"), pantsE = out.find(x => x[2] === "pants" || x[2] === "set");
+  let so = null, hazushi = false;
+  if (!low) {
+    if (tieE && pantsE) {
+      const allSocks = [...new Set(Object.values(SOCKS).flat())];
+      const pc = colorsOf(pantsE[1]).concat(colorsOf(sh[1])), tc = colorsOf(tieE[1]);
+      const base = allSocks.filter(sk => colorsOf(sk).some(c => pc.includes(c)));
+      const haz = allSocks.filter(sk => !base.includes(sk) && colorsOf(sk).some(c => tc.includes(c)));
+      if (haz.length && r() < 0.3) { so = pick(haz); hazushi = true; }
+      else so = pick(base.length ? base : SOCKS[sh[6]]);
+    } else so = pick(SOCKS[sh[6]]);
+  }
+  out.push(low ? ["ショートソックス", null, "socks"] : [d("ハイソックス", so) + (hazushi ? "※ネクタイ合わせ" : ""), so, "socks"], [d(sh[0], sh[1]), sh[1], "shoes"]);
   return out;
 }
 
